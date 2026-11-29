@@ -1,7 +1,7 @@
 # Cofre de Medicamentos Inteligente
 
 Projeto final de Sistemas Embarcados e Prototipação (POLI/UPE, Prof. Emmanuel Andrade).
-Grupo: Cauê, Bruno Alcântara e Matheus Lebre.
+Grupo: Bruno Alcântara e Matheus Lebre.
 
 O cofre guarda os remédios de uma pessoa idosa, avisa a hora da dose com LED e buzzer e alerta quando a temperatura sai da faixa, entra luz demais ou a tampa fica aberta por muito tempo. Funciona sem Wi-Fi; com Wi-Fi, envia dados ao Node-RED, que grava em SQLite e repassa ao ThingsBoard.
 
