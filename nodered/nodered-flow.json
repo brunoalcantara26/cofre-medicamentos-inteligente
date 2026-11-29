@@ -1,0 +1,436 @@
+[
+  {
+    "id": "tab_cofre",
+    "type": "tab",
+    "label": "Cofre de Medicamentos",
+    "disabled": false,
+    "info": ""
+  },
+  {
+    "id": "db_cofre",
+    "type": "sqlitedb",
+    "db": "cofre.db",
+    "mode": "RWC"
+  },
+  {
+    "id": "mq_local",
+    "type": "mqtt-broker",
+    "name": "Aedes local",
+    "broker": "localhost",
+    "port": "1884",
+    "clientid": "nodered-cofre-local",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "closeTopic": "",
+    "willTopic": ""
+  },
+  {
+    "id": "mq_tb",
+    "type": "mqtt-broker",
+    "name": "ThingsBoard (defina o token em Security)",
+    "broker": "thingsboard.cloud",
+    "port": "1883",
+    "clientid": "nodered-cofre-tb",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "birthTopic": "",
+    "closeTopic": "",
+    "willTopic": ""
+  },
+  {
+    "id": "cmt1",
+    "type": "comment",
+    "z": "tab_cofre",
+    "name": "LEIA: ajustes antes de usar",
+    "info": "1) Abra o config node 'ThingsBoard' > Security > Username = Access Token do device. Senha vazia.\n2) Abra o config node do SQLite e ajuste o caminho do cofre.db.\n3) Se você já tem um nó 'aedes broker' na porta 1884 de outro fluxo, apague um dos dois.\n4) Teste sem o ESP32 usando os botões 'simular ...'.",
+    "x": 170,
+    "y": 40,
+    "wires": []
+  },
+  {
+    "id": "inj_init",
+    "type": "inject",
+    "z": "tab_cofre",
+    "name": "criar tabelas (ao iniciar)",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": true,
+    "onceDelay": 1,
+    "topic": "",
+    "payload": "",
+    "payloadType": "date",
+    "x": 170,
+    "y": 100,
+    "wires": [
+      [
+        "sql_t1",
+        "sql_t2"
+      ]
+    ]
+  },
+  {
+    "id": "sql_t1",
+    "type": "sqlite",
+    "z": "tab_cofre",
+    "mydb": "db_cofre",
+    "sqlquery": "fixed",
+    "sql": "CREATE TABLE IF NOT EXISTS leituras (\n  id               INTEGER PRIMARY KEY AUTOINCREMENT,\n  ts               TEXT    NOT NULL DEFAULT (datetime('now','localtime')), -- data/hora do registro\n  temperatura      REAL,     -- temperatura interna em graus Celsius (NTC)\n  luz              REAL,     -- luz dentro da caixa, 0 a 100 %\n  tampa_aberta     INTEGER,  -- 1 = aberta, 0 = fechada\n  estado           TEXT,     -- NORMAL | DOSE_PENDENTE | ALERTA_AMBIENTE\n  dose_pendente    INTEGER,  -- 1 = dose aguardando o botão \"Tomei\"\n  minutos_pendente INTEGER,  -- minutos desde que a dose ficou pendente\n  alerta_ambiente  INTEGER,  -- 1 = temperatura fora da faixa ou tampa aberta por muito tempo\n  silenciado       INTEGER   -- 1 = buzzer do alerta ambiente silenciado\n);",
+    "name": "tabela leituras",
+    "x": 420,
+    "y": 80,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "sql_t2",
+    "type": "sqlite",
+    "z": "tab_cofre",
+    "mydb": "db_cofre",
+    "sqlquery": "fixed",
+    "sql": "CREATE TABLE IF NOT EXISTS eventos (\n  id         INTEGER PRIMARY KEY AUTOINCREMENT,\n  ts         TEXT    NOT NULL DEFAULT (datetime('now','localtime')),\n  evento     TEXT    NOT NULL, -- dose_pendente | dose_confirmada | tampa_aberta | tampa_fechada |\n                               -- alerta_temperatura | alerta_tampa | alerta_ambiente_normalizado\n  atraso_min INTEGER           -- só em dose_confirmada: minutos entre o horário e o \"Tomei\"\n);",
+    "name": "tabela eventos",
+    "x": 420,
+    "y": 120,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "aedes1",
+    "type": "aedes broker",
+    "z": "tab_cofre",
+    "name": "Aedes :1884",
+    "mqtt_port": 1884,
+    "mqtt_ws_bind": "port",
+    "mqtt_ws_port": "",
+    "mqtt_ws_path": "",
+    "cert": "",
+    "key": "",
+    "certname": "",
+    "keyname": "",
+    "dburl": "",
+    "usetls": false,
+    "x": 170,
+    "y": 170,
+    "wires": [
+      [],
+      []
+    ]
+  },
+  {
+    "id": "in_tel",
+    "type": "mqtt in",
+    "z": "tab_cofre",
+    "name": "cofre/telemetria",
+    "topic": "cofre/telemetria",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "mq_local",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 160,
+    "y": 260,
+    "wires": [
+      [
+        "fn_tel",
+        "chg_tb"
+      ]
+    ]
+  },
+  {
+    "id": "inj_tel",
+    "type": "inject",
+    "z": "tab_cofre",
+    "name": "simular telemetria",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "topic": "",
+    "payload": "{\"temperatura\":24.5,\"luz\":76,\"tampa_aberta\":false,\"estado\":\"NORMAL\",\"dose_pendente\":false,\"minutos_pendente\":0,\"alerta_ambiente\":false,\"silenciado\":false}",
+    "payloadType": "json",
+    "x": 170,
+    "y": 310,
+    "wires": [
+      [
+        "fn_tel",
+        "chg_tb"
+      ]
+    ]
+  },
+  {
+    "id": "fn_tel",
+    "type": "function",
+    "z": "tab_cofre",
+    "name": "preparar leitura",
+    "func": "const d = msg.payload;\nmsg.params = {\n  $temperatura: d.temperatura,\n  $luz: d.luz,\n  $tampa: d.tampa_aberta ? 1 : 0,\n  $estado: d.estado,\n  $dose: d.dose_pendente ? 1 : 0,\n  $min: d.minutos_pendente,\n  $alerta: d.alerta_ambiente ? 1 : 0,\n  $silenciado: d.silenciado ? 1 : 0\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 400,
+    "y": 280,
+    "wires": [
+      [
+        "sql_tel"
+      ]
+    ]
+  },
+  {
+    "id": "sql_tel",
+    "type": "sqlite",
+    "z": "tab_cofre",
+    "mydb": "db_cofre",
+    "sqlquery": "prepared",
+    "sql": "INSERT INTO leituras (temperatura, luz, tampa_aberta, estado, dose_pendente, minutos_pendente, alerta_ambiente, silenciado) VALUES ($temperatura, $luz, $tampa, $estado, $dose, $min, $alerta, $silenciado);",
+    "name": "gravar leitura",
+    "x": 620,
+    "y": 280,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "in_evt",
+    "type": "mqtt in",
+    "z": "tab_cofre",
+    "name": "cofre/evento",
+    "topic": "cofre/evento",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "mq_local",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 150,
+    "y": 400,
+    "wires": [
+      [
+        "fn_evt",
+        "chg_tb"
+      ]
+    ]
+  },
+  {
+    "id": "inj_dose",
+    "type": "inject",
+    "z": "tab_cofre",
+    "name": "simular dose confirmada",
+    "props": [
+      {
+        "p": "payload"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "topic": "",
+    "payload": "{\"evento\":\"dose_confirmada\",\"atraso_min\":3}",
+    "payloadType": "json",
+    "x": 190,
+    "y": 450,
+    "wires": [
+      [
+        "fn_evt",
+        "chg_tb"
+      ]
+    ]
+  },
+  {
+    "id": "fn_evt",
+    "type": "function",
+    "z": "tab_cofre",
+    "name": "preparar evento",
+    "func": "const d = msg.payload;\nmsg.params = {\n  $evento: d.evento,\n  $atraso: (d.atraso_min !== undefined) ? d.atraso_min : null\n};\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 400,
+    "y": 420,
+    "wires": [
+      [
+        "sql_evt"
+      ]
+    ]
+  },
+  {
+    "id": "sql_evt",
+    "type": "sqlite",
+    "z": "tab_cofre",
+    "mydb": "db_cofre",
+    "sqlquery": "prepared",
+    "sql": "INSERT INTO eventos (evento, atraso_min) VALUES ($evento, $atraso);",
+    "name": "gravar evento",
+    "x": 620,
+    "y": 420,
+    "wires": [
+      []
+    ]
+  },
+  {
+    "id": "chg_tb",
+    "type": "change",
+    "z": "tab_cofre",
+    "name": "topico telemetria TB",
+    "rules": [
+      {
+        "t": "set",
+        "p": "topic",
+        "pt": "msg",
+        "to": "v1/devices/me/telemetry",
+        "tot": "str"
+      }
+    ],
+    "action": "",
+    "property": "",
+    "from": "",
+    "to": "",
+    "reg": false,
+    "x": 420,
+    "y": 350,
+    "wires": [
+      [
+        "out_tb"
+      ]
+    ]
+  },
+  {
+    "id": "out_tb",
+    "type": "mqtt out",
+    "z": "tab_cofre",
+    "name": "para ThingsBoard",
+    "topic": "",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "mq_tb",
+    "x": 880,
+    "y": 350,
+    "wires": []
+  },
+  {
+    "id": "in_rpc",
+    "type": "mqtt in",
+    "z": "tab_cofre",
+    "name": "RPC do ThingsBoard",
+    "topic": "v1/devices/me/rpc/request/+",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "mq_tb",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 170,
+    "y": 540,
+    "wires": [
+      [
+        "fn_rpc"
+      ]
+    ]
+  },
+  {
+    "id": "fn_rpc",
+    "type": "function",
+    "z": "tab_cofre",
+    "name": "traduzir RPC",
+    "func": "// RPC do ThingsBoard: {\"method\":\"silenciar_alerta\",\"params\":{}}\nconst id = msg.topic.split('/').pop();\nconst metodo = msg.payload && msg.payload.method;\nconst respTopic = 'v1/devices/me/rpc/response/' + id;\nif (metodo === 'silenciar_alerta') {\n  return [\n    { topic: 'cofre/comando', payload: 'SILENCIAR' },\n    { topic: respTopic, payload: { ok: true } }\n  ];\n}\nreturn [null, { topic: respTopic, payload: { ok: false, motivo: 'metodo desconhecido' } }];",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 420,
+    "y": 540,
+    "wires": [
+      [
+        "out_local"
+      ],
+      [
+        "out_tb"
+      ]
+    ]
+  },
+  {
+    "id": "out_local",
+    "type": "mqtt out",
+    "z": "tab_cofre",
+    "name": "cofre/comando",
+    "topic": "",
+    "qos": "0",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "mq_local",
+    "x": 680,
+    "y": 520,
+    "wires": []
+  },
+  {
+    "id": "catch1",
+    "type": "catch",
+    "z": "tab_cofre",
+    "name": "",
+    "scope": null,
+    "uncaught": false,
+    "x": 160,
+    "y": 620,
+    "wires": [
+      [
+        "dbg1"
+      ]
+    ]
+  },
+  {
+    "id": "dbg1",
+    "type": "debug",
+    "z": "tab_cofre",
+    "name": "erros",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "true",
+    "targetType": "full",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 350,
+    "y": 620,
+    "wires": []
+  }
+]
